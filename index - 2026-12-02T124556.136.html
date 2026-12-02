@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#c8321e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Vale a pena no Recheio?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<style>
+/* VOICE: prático, de corredor de supermercado — decisão em 3 segundos
+   IDEA: etiqueta de prateleira: o veredicto e a poupança são o "preço grande"
+   PICTURE: cartão-etiqueta com o veredicto; no relatório, a etiqueta com o total poupado e barras por produto
+   COLOUR and TYPE: papel, tinta quase preta, vermelho tomate (Recheio), azul petróleo (Continente); Archivo 800/400
+   LAYOUT: uma coluna para telemóvel; três separadores fixos em baixo */
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ea,#121416);--card:light-dark(#fff,#1d2024);--ink:light-dark(#17181a,#eef0f2);--mut:light-dark(#5d6168,#a3a8b0);--line:light-dark(#dcd8cf,#30343a);--r:#c8321e;--c:light-dark(#0b5c78,#4fb0d0);--ok:light-dark(#1f7a3a,#5cc27a);--warn:#b26a00;--tag:light-dark(#fff6c2,#3a3418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:640px;margin:0 auto;padding:14px 16px 100px}
+h1{font-size:28px;line-height:1.05;margin:4px 0 2px;font-weight:800}
+h2{font-size:18px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.sub{color:var(--mut);margin:0 0 10px;font-size:14px}
+.nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px max(10px,env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);z-index:5;justify-content:center}
+.nav button{flex:1;max-width:210px}
+button,.btn{font:600 16px Archivo,sans-serif;min-height:46px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;text-align:center}
+button.on{background:var(--ink);color:var(--bg)}
+.pri{background:var(--r)!important;border-color:var(--r)!important;color:#fff!important;width:100%;min-height:56px;font-size:18px}
+button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid var(--c);outline-offset:2px}
+button:disabled{opacity:.45}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.full{grid-column:1/-1}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:3px}
+input,select{width:100%;font:16px Archivo,sans-serif;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.chk{display:flex;align-items:center;gap:10px;font-size:16px;color:var(--ink);margin:0}
+.chk input{width:22px;min-height:22px;height:22px}
+.hint{font-size:13px;color:var(--mut);margin:8px 0 0}
+.status{font-size:15px;margin:10px 0 0;color:var(--mut)}.err{color:var(--r)!important}
+#preview{max-width:100%;max-height:180px;border-radius:10px;display:none;margin:10px auto 0}
+.tag{background:var(--tag);border:2px solid var(--ink);border-radius:6px;padding:18px 16px;position:relative;box-shadow:6px 6px 0 var(--ink);margin:16px 0 22px}
+.tag::before{content:"";position:absolute;top:12px;right:14px;width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);background:var(--bg)}
+.big{font-size:clamp(28px,8vw,42px);line-height:1.05;font-weight:800;margin:0 0 6px}
+.saving{font-size:17px;font-weight:600;margin:0}
+.vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.vs div{border-top:4px solid;padding-top:6px}
+.vs b{display:block;font-size:20px;white-space:nowrap}
+.vs small{color:var(--mut);font-size:13px;display:block}
+.r{color:var(--r)}.c{color:var(--c)}.g{color:var(--ok)}
+.match{background:var(--bg);border-radius:8px;padding:10px;font-size:14px}
+.list{list-style:none;padding:0;margin:0}
+.list li{border-bottom:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;cursor:pointer}
+.list .p{text-align:right;white-space:nowrap;font-weight:600}
+.list small{color:var(--mut);font-size:13px;grid-column:1/-1}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.kpis div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
+.kpis b{display:block;font-size:20px;white-space:nowrap}.kpis small{font-size:13px;color:var(--mut)}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:2px 8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.bar .t{background:var(--bg);border-radius:4px;height:10px;grid-column:1/-1;overflow:hidden}
+.bar .t i{display:block;height:100%;border-radius:4px}
+.bar span:nth-child(2){text-align:right;font-weight:600;white-space:nowrap}
+.seg{display:flex;gap:6px;margin-bottom:8px}.seg button{flex:1;min-height:40px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}td.n,th.n{text-align:right;white-space:nowrap}
+[hidden]{display:none!important}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{min-height:38px;font-size:14px;padding:0 10px;border-width:1px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}.top button{min-height:36px;font-size:13px;padding:0 10px;border-width:1px}
+@media(max-width:600px){table{font-size:13px}}
+@media(prefers-reduced-motion:no-preference){.tag{animation:pop .25s ease-out}@keyframes pop{from{transform:translateY(8px);opacity:0}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><h1>Vale a pena no Recheio?</h1><button id="out1" type="button" hidden>Sair</button></div>
+<p class="sub" id="dbst">A ligar…</p>
+<section id="vL" hidden>
+  <div class="card">
+    <h2>Entrar</h2>
+    <form id="fL">
+      <label for="em">Email</label><input id="em" type="email" autocomplete="email" required>
+      <label for="pw" style="margin-top:10px">Palavra-passe</label><input id="pw" type="password" autocomplete="current-password" minlength="6" required>
+      <div class="grid" style="margin-top:14px"><button class="pri" type="submit">Entrar</button><button id="reg" type="button">Criar conta</button></div>
+    </form>
+    <p id="lst" class="status" aria-live="polite">Só os emails autorizados da família veem os dados.</p>
+  </div>
+</section>
+
+<section id="v0" hidden>
+  <div class="card">
+    <label for="foto" class="btn pri">📷 Fotografar etiqueta do Recheio</label>
+    <input id="foto" type="file" accept="image/*" capture="environment" hidden>
+    <img id="preview" alt="Etiqueta fotografada">
+    <p id="st" class="status" aria-live="polite">Ou escreve os dados à mão, ou escolhe um produto no separador Produtos.</p>
+    <div id="ocr" hidden><label style="margin-top:10px">Preços encontrados</label><div id="cP" class="chips"></div><label style="margin-top:10px">É este o produto?</label><div id="cN" class="chips"></div></div>
+  </div>
+  <div class="card">
+    <h2><span class="dot" style="background:var(--r)"></span>Recheio</h2>
+    <div class="grid">
+      <div class="full"><label for="nome">Produto</label><input id="nome" placeholder="ex.: Natas culinária 200 ml"></div>
+      <div><label for="qt">Tamanho da embalagem</label><input id="qt" inputmode="decimal" placeholder="ex.: 0,2"></div>
+      <div><label for="un">Unidade</label><select id="un"><option value="kg">kg</option><option value="L">litros</option><option value="un">unidades</option></select></div>
+      <div><label for="rp">Preço na etiqueta (€)</label><input id="rp" inputmode="decimal" placeholder="ex.: 0,68"></div>
+      <div><label for="iva">O preço é…</label><select id="iva"><option value="0.06">sem IVA (6%)</option><option value="0.13">sem IVA (13%)</option><option value="0.23">sem IVA (23%)</option><option value="0">já com IVA</option></select></div>
+    </div>
+    <p class="hint" id="rcalc"></p>
+  </div>
+  <div class="card">
+    <h2><span class="dot" style="background:var(--c)"></span>Continente</h2>
+    <div id="mt" class="match" hidden></div>
+    <div class="grid" style="margin-top:10px">
+      <div><label for="cq">Tamanho da embalagem</label><input id="cq" inputmode="decimal" placeholder="ex.: 0,2"></div>
+      <div><label for="cp">Preço com IVA (€)</label><input id="cp" inputmode="decimal" placeholder="ex.: 0,84"></div>
+    </div>
+    <a id="lk" class="btn" style="width:100%;margin-top:10px" href="https://www.continente.pt/" target="_blank" rel="noopener">Procurar no continente.pt ↗</a>
+    <p class="hint">A app não consegue ler o site do Continente sozinha: abre a pesquisa, vê o preço e escreve-o aqui.</p>
+  </div>
+  <div class="card">
+    <label for="quant">Quantas embalagens vais levar?</label>
+    <input id="quant" inputmode="numeric" value="1">
+    <label class="chk" style="margin-top:12px"><input id="buy" type="checkbox" checked> Vou comprar no Recheio (conta para o relatório)</label>
+  </div>
+  <div id="out" class="tag" hidden>
+    <p id="vd" class="big"></p><p id="sv" class="saving"></p>
+    <div class="vs">
+      <div style="border-color:var(--r)"><small>Recheio</small><b id="ru" class="r"></b><small id="rt"></small></div>
+      <div style="border-color:var(--c)"><small>Continente</small><b id="cu" class="c"></b><small id="ct"></small></div>
+    </div>
+  </div>
+  <button id="save" class="pri" type="button" disabled>Guardar</button>
+  <p id="sst" class="status" aria-live="polite"></p>
+</section>
+
+<section id="v1" hidden>
+  <div class="tag">
+    <small class="sub">Poupança registada no Recheio</small>
+    <p id="kp" class="big g"></p>
+    <p id="kp2" class="saving"></p>
+    <div class="kpis">
+      <div><small>Mais barato no Recheio</small><b id="k1" class="r"></b></div>
+      <div><small>Mais barato no Continente</small><b id="k2" class="c"></b></div>
+      <div><small>Ainda podias poupar</small><b id="k3"></b></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Diferença de preço por produto</h2>
+    <div class="seg"><button id="sR" class="on" type="button">Ganha o Recheio</button><button id="sC" type="button">Ganha o Continente</button></div>
+    <div id="bars"></div>
+    <p class="hint">Comparação por kg, litro ou unidade, com IVA, usando o último preço conhecido em cada loja.</p>
+  </div>
+  <div class="card">
+    <h2>Poupança por mês</h2>
+    <div id="mes"></div>
+  </div>
+  <div class="card">
+    <h2>Registo de compras</h2>
+    <table><thead><tr><th>Data</th><th>Produto</th><th class="n">Poupança</th></tr></thead><tbody id="tb"></tbody></table>
+    <button id="cp2" type="button" style="width:100%;margin-top:12px">Copiar relatório</button>
+    <p id="cps" class="status"></p>
+  </div>
+</section>
+
+<section id="v2" hidden>
+  <div class="card">
+    <label for="q">Procurar produto</label><input id="q" placeholder="ex.: natas, atum, leite…">
+    <p class="hint" id="cnt"></p>
+    <ul id="ls" class="list"></ul>
+  </div>
+</section>
+</div>
+<nav class="nav" id="nav" hidden><button id="b0" class="on" type="button">Comparar</button><button id="b1" type="button">Relatório</button><button id="b2" type="button">Produtos</button></nav>
+
+<script>
+{
+const SB_URL="https://svucllhtgmyxezhmzfwu.supabase.co";
+const SB_KEY="sb_publishable_G4_1crhPk1IMcSkF_vTVEA_4jaxMOWQ";
+const sb=window.supabase.createClient(SB_URL,SB_KEY);
+const $=id=>document.getElementById(id);
+const num=v=>{const x=parseFloat(String(v??"").replace(",","."));return isFinite(x)?x:NaN};
+const eur=v=>(isFinite(v)?v:0).toLocaleString("pt-PT",{style:"currency",currency:"EUR"});
+const pu={kg:"/kg",L:"/L",un:"/un"};
+const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+const hoje=()=>new Date().toLocaleDateString("pt-PT",{day:"2-digit",month:"2-digit",year:"numeric"});
+const f2=x=>String(x).replace(".",",");
+let P=[],R=[],cur=null,side="R",user=null;
+
+/* Navegação */
+const views=[$("v0"),$("v1"),$("v2")],btns=[$("b0"),$("b1"),$("b2")];
+function go(i){views.forEach((v,j)=>v.hidden=j!==i);btns.forEach((b,j)=>b.classList.toggle("on",j===i));if(i===1)report();if(i===2)list();scrollTo(0,0)}
+btns.forEach((b,i)=>b.onclick=()=>go(i));
+
+/* Login */
+function showLogin(msg){$("vL").hidden=false;views.forEach(v=>v.hidden=true);$("nav").hidden=true;$("out1").hidden=true;$("dbst").textContent="";if(msg)$("lst").textContent=msg}
+$("fL").addEventListener("submit",async e=>{e.preventDefault();$("lst").className="status";$("lst").textContent="A entrar…";
+  const {error}=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});
+  if(error){$("lst").className="status err";$("lst").textContent=/confirm/i.test(error.message)?"Confirma primeiro o email (vê a caixa de correio).":"Email ou palavra-passe errados."}});
+$("reg").onclick=async()=>{const em=$("em").value.trim(),pw=$("pw").value;
+  if(!em||pw.length<6){$("lst").className="status err";$("lst").textContent="Escreve o email e uma palavra-passe com pelo menos 6 caracteres.";return}
+  const {error}=await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.href.split("#")[0]}});
+  $("lst").className="status"+(error?" err":"");$("lst").textContent=error?"Não foi possível criar a conta: "+error.message:"Conta criada. Abre o email de confirmação e depois entra aqui."};
+$("out1").onclick=async()=>{await sb.auth.signOut();P=[];R=[];showLogin("Sessão terminada.")};
+sb.auth.onAuthStateChange((ev,s)=>{const u=s&&s.user;if(u&&(!user||user.id!==u.id)){user=u;start()}else if(!u){user=null;showLogin()}});
+
+async function start(){
+  $("vL").hidden=true;$("out1").hidden=false;$("dbst").textContent="A carregar a base de preços…";
+  const fam=await sb.from("familia").select("email");
+  if(fam.error||!fam.data||!fam.data.length){showLogin(`A conta ${user.email} ainda não tem acesso. Pede à Carla para a autorizar.`);$("out1").hidden=false;return}
+  const [a,b]=await Promise.all([sb.from("produtos").select("*").order("n"),sb.from("registos").select("*").order("created_at",{ascending:false})]);
+  if(a.error||b.error){$("dbst").textContent="Não consegui ler a base de dados.";return}
+  P=a.data;R=b.data;$("nav").hidden=false;go(0);
+  $("dbst").textContent=`${P.length} produtos · ${user.email}`;
+}
+
+/* Comparação */
+function vals(){
+  const qt=num($("qt").value),rp=num($("rp").value),iva=num($("iva").value),cq=num($("cq").value),cp=num($("cp").value);
+  let k=parseInt($("quant").value,10);if(!(k>0))k=1;
+  const rc=isFinite(rp)?Math.round(rp*(1+iva)*100)/100:NaN;
+  return{qt,rp,iva,cq,cp,k,rc,u:$("un").value};
+}
+function calc(){
+  const v=vals(),u=pu[v.u];
+  $("rcalc").textContent=isFinite(v.rc)?`Com IVA: ${eur(v.rc)}`+(v.qt>0?` · ${eur(v.rc/v.qt)}${u}`:"")+(cur&&cur.r?` · último preço: ${eur(cur.r.p)} (${cur.r.d})`:""):"";
+  const ok=isFinite(v.rc)&&v.qt>0&&isFinite(v.cp)&&v.cq>0;
+  $("out").hidden=!ok;$("save").disabled=!($("nome").value.trim()&&((isFinite(v.rc)&&v.qt>0)||(isFinite(v.cp)&&v.cq>0)));
+  if(!ok)return;
+  const ru=v.rc/v.qt,cu=v.cp/v.cq,diff=(cu-ru)/cu,tot=(cu-ru)*v.qt*v.k;
+  $("ru").textContent=eur(ru)+u;$("cu").textContent=eur(cu)+u;
+  $("rt").textContent=`embalagem ${eur(v.rc)}`;$("ct").textContent=`embalagem ${eur(v.cp)}`;
+  const vd=$("vd"),sv=$("sv");
+  if(Math.abs(diff)<0.03){vd.textContent="Tanto faz";vd.style.color="var(--warn)";sv.textContent=`Diferença de apenas ${Math.abs(diff*100).toFixed(0)}%.`}
+  else if(diff>0){vd.textContent="Vale a pena no Recheio";vd.style.color="var(--ok)";sv.textContent=`Poupas ${eur(tot)} em ${v.k} emb. (${(diff*100).toFixed(0)}% mais barato).`}
+  else{vd.textContent="Mais barato no Continente";vd.style.color="var(--r)";sv.textContent=`No Recheio pagavas mais ${eur(-tot)} em ${v.k} emb. (${(-diff*100).toFixed(0)}% mais caro).`}
+}
+["qt","rp","iva","cq","cp","quant","un","nome"].forEach(id=>$(id).addEventListener("input",calc));
+function setLink(t){$("lk").href="https://www.continente.pt/pesquisa/?q="+encodeURIComponent(t||$("nome").value||"")}
+$("nome").addEventListener("input",()=>setLink());
+function pick(p,fillR){
+  cur=p;const m=$("mt");m.hidden=false;
+  if(!p){m.textContent="Produto novo: procura-o no continente.pt e escreve o preço.";return}
+  $("nome").value=p.n;$("un").value=p.u in pu?p.u:"un";
+  if(fillR&&p.r){$("qt").value=f2(p.r.q);$("rp").value=f2(p.r.p);$("iva").value="0"}
+  if(p.c){$("cq").value=f2(p.c.q);$("cp").value=f2(p.c.p);m.textContent=`Continente: ${p.c.a} — ${eur(p.c.p)} (${p.c.o}, ${p.c.d})`}
+  else{$("cq").value="";$("cp").value="";m.textContent="Ainda sem preço do Continente para este produto: procura no continente.pt e escreve-o."}
+  setLink(p.c?p.c.a:p.n);calc();
+}
+
+/* Foto → leitura no telemóvel (Tesseract) */
+function chips(box,items,onpick){box.textContent="";items.forEach(([label,val])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>onpick(val);box.append(b)})}
+function similar(text){
+  const w=new Set(norm(text).split(/[^a-z0-9]+/).filter(x=>x.length>2));
+  return P.map(p=>{const t=norm(p.n+" "+(p.r?p.r.a:"")).split(/[^a-z0-9]+/).filter(x=>x.length>2);let s=0;t.forEach(x=>{if(w.has(x))s++});return{p,s:s/Math.max(3,t.length)}}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,4).map(x=>x.p);
+}
+$("foto").addEventListener("change",async e=>{
+  const f=e.target.files[0];if(!f)return;const st=$("st");st.className="status";
+  $("preview").src=URL.createObjectURL(f);$("preview").style.display="block";
+  if(!window.Tesseract){st.className="status err";st.textContent="Leitura não disponível. Escreve os dados à mão.";return}
+  st.textContent="A ler a etiqueta… (a primeira vez demora mais)";
+  try{
+    const {data}=await Tesseract.recognize(f,"por",{logger:m=>{if(m.status==="recognizing text")st.textContent=`A ler a etiqueta… ${Math.round(m.progress*100)}%`}});
+    const txt=data.text||"";
+    const precos=[...new Set((txt.match(/\d{1,3}[.,]\d{2}(?!\d)/g)||[]).map(x=>num(x)))].filter(x=>x>0&&x<500);
+    const ivaCom=/c\s*\/?\s*iva/i.test(txt),ivaSem=/s\s*\/?\s*iva/i.test(txt);
+    const tm=txt.match(/(\d+(?:[.,]\d+)?)\s*(kg|gr|g|lt|l|ml|cl)\b/i);
+    if(tm){let q=num(tm[1]),u=tm[2].toLowerCase();
+      if(u==="g"||u==="gr"){q/=1000;u="kg"}else if(u==="ml"){q/=1000;u="L"}else if(u==="cl"){q/=100;u="L"}else if(u==="lt"||u==="l")u="L";
+      $("qt").value=f2(Math.round(q*1000)/1000);$("un").value=u}
+    const linhas=txt.split("\n").map(l=>l.trim()).filter(l=>/[a-zA-Z]{3,}/.test(l)).slice(0,3).join(" ");
+    const sug=similar(txt);
+    st.textContent="Toca no preço certo e no produto (ou corrige à mão).";
+    const box=$("ocr");box.hidden=false;
+    chips($("cP"),precos.map(p=>[eur(p),p]),p=>{$("rp").value=f2(p);calc()});
+    if(!precos.length)$("cP").textContent="Não encontrei preços — escreve-o à mão.";
+    chips($("cN"),[...sug.map(p=>[p.n,p]),["Produto novo: "+(linhas.slice(0,40)||"…"),null]],p=>{if(p)pick(p,false);else{cur=null;$("nome").value=linhas.slice(0,60);$("cq").value="";$("cp").value="";$("mt").hidden=false;$("mt").textContent="Produto novo: procura-o no continente.pt e escreve o preço.";setLink(linhas.split(" ").slice(0,4).join(" "))}calc()});
+    if(precos.length===1)$("rp").value=f2(precos[0]);
+    if(ivaCom&&!ivaSem)$("iva").value="0";
+    calc();
+  }catch(err){st.className="status err";st.textContent="Não consegui ler a etiqueta. Tenta mais de perto ou escreve à mão."}
+  e.target.value="";
+});
+
+/* Guardar */
+$("save").onclick=async()=>{
+  const v=vals(),n=$("nome").value.trim(),d=hoje(),st=$("sst");$("save").disabled=true;
+  let p=cur&&norm(cur.n)===norm(n)?cur:P.find(x=>norm(x.n)===norm(n));
+  const novo=!p;if(novo)p={id:"u"+Date.now(),n,cat:"Outros",u:v.u,r:null,c:null};
+  p.u=v.u;
+  if(isFinite(v.rc)&&v.qt>0)p.r={a:p.r?p.r.a:n,q:v.qt,p:v.rc,d,o:"etiqueta"};
+  if(isFinite(v.cp)&&v.cq>0&&(!p.c||p.c.p!==v.cp||p.c.q!==v.cq))p.c={a:p.c?p.c.a:n,q:v.cq,p:v.cp,d,o:"introduzido"};
+  const up=await sb.from("produtos").upsert({id:p.id,n:p.n,cat:p.cat,u:p.u,nota:p.nota||"",r:p.r,c:p.c,updated_at:new Date().toISOString()});
+  if(up.error){st.className="status err";st.textContent="Falhou a gravação: "+up.error.message;$("save").disabled=false;return}
+  if(novo)P.unshift(p);
+  let msg="Preço guardado.";
+  if($("buy").checked&&p.r&&p.c){
+    const ru=p.r.p/p.r.q,cu=p.c.p/p.c.q,poup=Math.round((cu-ru)*p.r.q*v.k*100)/100;
+    const row={d,n:p.n,u:p.u,loja:"Recheio",qr:v.k,qc:0,gasto:Math.round(p.r.p*v.k*100)/100,poup,poss:Math.max(0,-poup),fonte:"app"};
+    const ins=await sb.from("registos").insert(row).select().single();
+    if(!ins.error){R.unshift(ins.data);msg=`Guardado e registado: ${poup>=0?"poupaste "+eur(poup):"pagaste mais "+eur(-poup)}.`}
+  }
+  st.className="status";st.textContent=msg;$("save").disabled=false;
+};
+
+/* Relatório */
+function report(){
+  const tot=R.reduce((a,r)=>a+(+r.poup||0),0),poss=R.reduce((a,r)=>a+(+r.poss||0),0),gasto=R.reduce((a,r)=>a+(+r.gasto||0),0);
+  $("kp").textContent=eur(tot);$("kp2").textContent=`em ${R.length} registos · gasto total ${eur(gasto)}`;
+  const both=P.filter(p=>p.r&&p.c&&p.r.q>0&&p.c.q>0).map(p=>{const ru=p.r.p/p.r.q,cu=p.c.p/p.c.q;return{p,ru,cu,d:(cu-ru)/Math.max(ru,cu)}});
+  $("k1").textContent=both.filter(x=>x.d>=0.03).length;$("k2").textContent=both.filter(x=>x.d<=-0.03).length;$("k3").textContent=eur(poss);
+  const sel=(side==="R"?both.filter(x=>x.d>0).sort((a,b)=>b.d-a.d):both.filter(x=>x.d<0).sort((a,b)=>a.d-b.d));
+  const mx=Math.max(0.01,...sel.map(x=>Math.abs(x.d)));const box=$("bars");box.textContent="";
+  if(!sel.length)box.textContent="Sem produtos nesta lista.";
+  sel.forEach(x=>{const row=document.createElement("div");row.className="bar";
+    const a=document.createElement("span");a.textContent=`${x.p.n} · R ${eur(x.ru)} vs C ${eur(x.cu)}${pu[x.p.u]||""}`;
+    const b=document.createElement("span");b.textContent=`${Math.round(Math.abs(x.d)*100)}%`;b.className=side==="R"?"r":"c";
+    const t=document.createElement("div");t.className="t";const i=document.createElement("i");i.style.width=(Math.abs(x.d)/mx*100)+"%";i.style.background=side==="R"?"var(--r)":"var(--c)";t.append(i);
+    row.append(a,b,t);row.onclick=()=>{go(0);pick(x.p,true)};box.append(row)});
+  const mes={};R.forEach(r=>{const k=(r.d||"").slice(3);mes[k]=(mes[k]||0)+(+r.poup||0)});
+  const mb=$("mes");mb.textContent="";const mm=Math.max(1,...Object.values(mes).map(Math.abs));
+  Object.entries(mes).sort((a,b)=>{const f=s=>s.split("/").reverse().join("");return f(a[0])<f(b[0])?1:-1}).forEach(([k,v])=>{
+    const row=document.createElement("div");row.className="bar";const a=document.createElement("span");a.textContent=k;
+    const b=document.createElement("span");b.textContent=eur(v);b.className=v>=0?"g":"r";
+    const t=document.createElement("div");t.className="t";const i=document.createElement("i");i.style.width=(Math.abs(v)/mm*100)+"%";i.style.background=v>=0?"var(--ok)":"var(--r)";t.append(i);
+    row.append(a,b,t);mb.append(row)});
+  if(!R.length)mb.textContent="Ainda sem registos.";
+  const tb=$("tb");tb.textContent="";
+  R.slice(0,300).forEach(r=>{const tr=document.createElement("tr");
+    [r.d,r.n+(r.criado_por&&r.criado_por!=="faturas"?` · ${r.criado_por.split("@")[0]}`:""),eur(+r.poup)].forEach((t,j)=>{const td=document.createElement("td");td.textContent=t;if(j===2){td.className="n "+(+r.poup>=0?"g":"r")}tr.append(td)});tb.append(tr)});
+}
+$("sR").onclick=()=>{side="R";$("sR").classList.add("on");$("sC").classList.remove("on");report()};
+$("sC").onclick=()=>{side="C";$("sC").classList.add("on");$("sR").classList.remove("on");report()};
+$("cp2").onclick=async()=>{
+  const tot=R.reduce((a,r)=>a+(+r.poup||0),0);
+  const txt=`Relatório Recheio vs Continente (${hoje()})\nPoupança registada: ${eur(tot)}\n\n`+R.map(r=>`${r.d}\t${r.n}\t${eur(+r.poup)}`).join("\n");
+  try{await navigator.clipboard.writeText(txt);$("cps").textContent="Relatório copiado."}catch(e){$("cps").textContent="Não foi possível copiar neste dispositivo."}
+};
+
+/* Produtos */
+function list(){
+  const s=norm($("q").value);const L=P.filter(p=>!s||norm(p.n+" "+(p.r?p.r.a:"")+" "+(p.c?p.c.a:"")).includes(s));
+  $("cnt").textContent=`${L.length} produto(s) · toca para comparar`;const ul=$("ls");ul.textContent="";
+  L.forEach(p=>{const li=document.createElement("li");
+    const a=document.createElement("span");a.textContent=p.n;
+    const b=document.createElement("span");b.className="p";
+    const ru=p.r&&p.r.q?p.r.p/p.r.q:NaN,cu=p.c&&p.c.q?p.c.p/p.c.q:NaN;
+    if(isFinite(ru)&&isFinite(cu)){const w=ru<cu*0.97?"Recheio":cu<ru*0.97?"Continente":"Igual";b.textContent=w;b.classList.add(w==="Recheio"?"r":w==="Continente"?"c":"x")}else b.textContent="—";
+    const sm=document.createElement("small");
+    sm.textContent=`Recheio: ${p.r?eur(p.r.p)+" ("+p.r.d+")":"sem preço"} · Continente: ${p.c?eur(p.c.p)+" ("+p.c.d+")":"sem preço"}`;
+    li.append(a,b,sm);li.onclick=()=>{go(0);pick(p,true)};ul.append(li)});
+}
+$("q").addEventListener("input",list);
+
+sb.auth.getSession().then(({data})=>{if(!data.session)showLogin()});
+calc();
+}
+</script>
+</body>
+</html>
